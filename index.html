@@ -190,6 +190,11 @@
   }
   .fieldRow{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
   @media (max-width:520px){ .fieldRow{ grid-template-columns:1fr; } }
+  .fieldRow2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (max-width:520px){ .fieldRow2{ grid-template-columns:1fr; } }
+  .bloqueInfo{ font-size:12.5px; color:var(--text-secondary); margin:-6px 0 12px; }
+  .bloqueGrupoWarn{ color:var(--status-critical); font-size:12.5px; font-weight:700; margin:-4px 0 12px; }
+  .bloqueGrupoWarn:empty, .bloqueInfo:empty{ display:none; }
   .btnPrimary{
     width:100%; padding:16px; font-size:17px; font-weight:700; border:none; border-radius:12px;
     background:var(--series-1); color:#fff; cursor:pointer; margin-top:6px;
@@ -470,7 +475,7 @@
     <button id="btnSalir" type="button" class="hidden">Cerrar sesión</button>
     <button id="btnAbrirLogin" type="button">Iniciar sesión</button>
     <span id="sessionChip" class="hidden">
-      <span><b id="chipTipo"></b> · Lote <b id="chipLote"></b> · Grupo <b id="chipGrupo"></b> · Bloque <b id="chipBloque"></b></span>
+      <span><b id="chipTipo"></b> · Lote <b id="chipLote"></b> · Grupo <b id="chipGrupo"></b> · Bloque <b id="chipBloque"></b> · <b id="chipTipoCosecha"></b></span>
       <button id="btnCambiarSesion" type="button">Cambiar</button>
     </span>
     <nav id="navTabs" class="hidden">
@@ -482,7 +487,7 @@
   <!-- ===== Pantalla: iniciar sesión de muestreo ===== -->
   <section id="screenSesion" class="hidden">
     <h1>Nueva sesión de muestreo</h1>
-    <p class="lead">Registra lote, grupo y bloque una sola vez. Luego calificas piña por piña sin volver a escribir nada.</p>
+    <p class="lead">Elige grupo y bloque de la lista una sola vez — el lote y el tipo de cosecha se detectan solos. Luego calificas piña por piña sin volver a escribir nada.</p>
     <form id="formSesion">
       <div class="field">
         <label>Tipo de destino</label>
@@ -492,11 +497,12 @@
         </div>
         <div id="tipoWarn"></div>
       </div>
-      <div class="fieldRow">
-        <div class="field"><label for="inLote">Lote</label><input id="inLote" required autocomplete="off" placeholder="Ej. 4521"></div>
-        <div class="field"><label for="inGrupo">Grupo</label><input id="inGrupo" required autocomplete="off" placeholder="Ej. 12"></div>
-        <div class="field"><label for="inBloque">Bloque</label><input id="inBloque" required autocomplete="off" placeholder="Ej. B3"></div>
+      <div class="fieldRow2">
+        <div class="field"><label for="inGrupo">Grupo Forza</label><select id="inGrupo" required></select></div>
+        <div class="field"><label for="inBloque">Bloque</label><select id="inBloque" required></select></div>
       </div>
+      <div id="bloqueInfo" class="bloqueInfo"></div>
+      <div id="bloqueGrupoWarn" class="bloqueGrupoWarn"></div>
       <div class="field"><label for="inMuestreador">Muestreador (opcional)</label><input id="inMuestreador" autocomplete="off" placeholder="Tu nombre"></div>
       <button class="btnPrimary" type="submit" id="btnIniciar">Iniciar muestreo</button>
     </form>
@@ -815,6 +821,373 @@ const COLORES = [
   { key:'madura',  label:'Madura',  rango:'3.0 – 4.0', color:'var(--color-madura)' },
 ];
 const COLOR_LABEL = Object.fromEntries(COLORES.map(c => [c.key, c.label]));
+
+// ---------------------------------------------------------------------
+// Lista maestra de Bloques válidos (cosecha Forza 2026), con su Grupo
+// Forza y Tipo de cosecha — entregada por Fredy. A partir de aquí, Grupo
+// y Bloque se ELIGEN de esta lista (no se escriben a mano) para evitar
+// los errores de tipeo que ya nos costaron una corrección de datos en
+// producción (ver corregirGruposMalEscritos / aplicarCorreccionPorBloque
+// en ReporteDiario.gs). Cada fila: [códigoBloque, tipoCosecha(PC/SC), grupoForza].
+// ---------------------------------------------------------------------
+const BLOQUES_FORZA_RAW_ = [
+  ['PC461325','PC','GF2426'],
+  ['PC461625','PC','GF2426'],
+  ['PC461725','PC','GF2426'],
+  ['PC461825','PC','GF2426'],
+  ['PC461925','PC','GF2426'],
+  ['PC462025','PC','GF2426'],
+  ['PC470125','PC','GF2426'],
+  ['PC470425','PC','GF2426'],
+  ['PC470925','PC','GF2426'],
+  ['PC471125','PC','GF2426'],
+  ['PC471525','PC','GF2426'],
+  ['PC471725','PC','GF2426'],
+  ['PC471925','PC','GF2426'],
+  ['PC472025','PC','GF2426'],
+  ['PC472125','PC','GF2426'],
+  ['PC472325','PC','GF2426'],
+  ['SC320924','SC','GF2426'],
+  ['SC322124','SC','GF2426'],
+  ['SC322824','SC','GF2426'],
+  ['SC323424','SC','GF2426'],
+  ['SC323924','SC','GF2426'],
+  ['PC530525','PC','GF2526'],
+  ['PC530625','PC','GF2526'],
+  ['PC530725','PC','GF2526'],
+  ['PC530825','PC','GF2526'],
+  ['PC530925','PC','GF2526'],
+  ['PC531025','PC','GF2526'],
+  ['PC770425','PC','GF2526'],
+  ['PC770625','PC','GF2526'],
+  ['PC770825','PC','GF2526'],
+  ['PC771225','PC','GF2526'],
+  ['PC771625','PC','GF2526'],
+  ['PC772225','PC','GF2526'],
+  ['PC773225','PC','GF2526'],
+  ['PC471025','PC','GF2626'],
+  ['PC471225','PC','GF2626'],
+  ['PC471325','PC','GF2626'],
+  ['PC471425','PC','GF2626'],
+  ['PC471625','PC','GF2626'],
+  ['PC770225','PC','GF2626'],
+  ['PC770725','PC','GF2626'],
+  ['PC771025','PC','GF2626'],
+  ['PC771425','PC','GF2626'],
+  ['PC771525','PC','GF2626'],
+  ['PC772125','PC','GF2626'],
+  ['PC772425','PC','GF2626'],
+  ['PC772625','PC','GF2626'],
+  ['PC772825','PC','GF2626'],
+  ['PC772925','PC','GF2626'],
+  ['PC773425','PC','GF2626'],
+  ['PC773825','PC','GF2626'],
+  ['PC774025','PC','GF2626'],
+  ['PC774225','PC','GF2626'],
+  ['PC774425','PC','GF2626'],
+  ['PC774925','PC','GF2626'],
+  ['PC775025','PC','GF2626'],
+  ['PC510125','PC','GF2726'],
+  ['PC510625','PC','GF2726'],
+  ['PC510925','PC','GF2726'],
+  ['PC511025','PC','GF2726'],
+  ['PC511125','PC','GF2726'],
+  ['PC530125','PC','GF2726'],
+  ['PC530225','PC','GF2726'],
+  ['PC530325','PC','GF2726'],
+  ['PC530425','PC','GF2726'],
+  ['PC531125','PC','GF2726'],
+  ['SC321024','SC','GF2726'],
+  ['SC321624','SC','GF2726'],
+  ['SC321824','SC','GF2726'],
+  ['SC322024','SC','GF2726'],
+  ['SC322224','SC','GF2726'],
+  ['SC322324','SC','GF2726'],
+  ['SC322724','SC','GF2726'],
+  ['SC323024','SC','GF2726'],
+  ['SC323524','SC','GF2726'],
+  ['PC770525','PC','GF2826'],
+  ['PC770925','PC','GF2826'],
+  ['PC771125','PC','GF2826'],
+  ['PC771325','PC','GF2826'],
+  ['PC772325','PC','GF2826'],
+  ['PC773925','PC','GF2826'],
+  ['PC774825','PC','GF2826'],
+  ['SC320824','SC','GF2826'],
+  ['SC321124','SC','GF2826'],
+  ['SC321724','SC','GF2826'],
+  ['SC322424','SC','GF2826'],
+  ['SC322524','SC','GF2826'],
+  ['SC322924','SC','GF2826'],
+  ['SC323224','SC','GF2826'],
+  ['SC324024','SC','GF2826'],
+  ['SC324624','SC','GF2826'],
+  ['SC340124','SC','GF2826'],
+  ['SC340224','SC','GF2826'],
+  ['SC340324','SC','GF2826'],
+  ['SC341024','SC','GF2826'],
+  ['SC341124','SC','GF2826'],
+  ['PC550125','PC','GF2926'],
+  ['PC550225','PC','GF2926'],
+  ['PC550325','PC','GF2926'],
+  ['PC550425','PC','GF2926'],
+  ['PC550525','PC','GF2926'],
+  ['PC550625','PC','GF2926'],
+  ['PC550725','PC','GF2926'],
+  ['PC550825','PC','GF2926'],
+  ['SC340424','SC','GF2926'],
+  ['SC340524','SC','GF2926'],
+  ['SC340624','SC','GF2926'],
+  ['SC340724','SC','GF2926'],
+  ['SC340924','SC','GF2926'],
+  ['SC341524','SC','GF2926'],
+  ['SC341824','SC','GF2926'],
+  ['SC342324','SC','GF2926'],
+  ['PC540125','PC','GF3026'],
+  ['PC540225','PC','GF3026'],
+  ['PC540325','PC','GF3026'],
+  ['PC540425','PC','GF3026'],
+  ['PC540525','PC','GF3026'],
+  ['PC540625','PC','GF3026'],
+  ['PC540725','PC','GF3026'],
+  ['PC540825','PC','GF3026'],
+  ['PC540925','PC','GF3026'],
+  ['PC541025','PC','GF3026'],
+  ['PC780725','PC','GF3026'],
+  ['PC781325','PC','GF3026'],
+  ['PC782825','PC','GF3026'],
+  ['PC783125','PC','GF3026'],
+  ['PC780125','PC','GF3126'],
+  ['PC780225','PC','GF3126'],
+  ['PC780325','PC','GF3126'],
+  ['PC780525','PC','GF3126'],
+  ['PC781425','PC','GF3126'],
+  ['PC781525','PC','GF3126'],
+  ['SC320424','SC','GF3126'],
+  ['SC320624','SC','GF3126'],
+  ['SC320724','SC','GF3126'],
+  ['SC323124','SC','GF3126'],
+  ['SC323624','SC','GF3126'],
+  ['SC324824','SC','GF3126'],
+  ['PC770325','PC','GF3226'],
+  ['PC771725','PC','GF3226'],
+  ['PC772025','PC','GF3226'],
+  ['PC772525','PC','GF3226'],
+  ['PC773125','PC','GF3226'],
+  ['PC773325','PC','GF3226'],
+  ['PC774125','PC','GF3226'],
+  ['PC775125','PC','GF3226'],
+  ['PC775425','PC','GF3226'],
+  ['SC320324','SC','GF3226'],
+  ['SC320524','SC','GF3226'],
+  ['SC322624','SC','GF3226'],
+  ['SC324124','SC','GF3226'],
+  ['SC324224','SC','GF3226'],
+  ['SC324524','SC','GF3226'],
+  ['PC781125','PC','GF3326'],
+  ['PC781225','PC','GF3326'],
+  ['PC781925','PC','GF3326'],
+  ['PC783025','PC','GF3326'],
+  ['SC320124','SC','GF3326'],
+  ['SC320224','SC','GF3326'],
+  ['SC321224','SC','GF3326'],
+  ['SC321924','SC','GF3326'],
+  ['SC324324','SC','GF3326'],
+  ['SC324424','SC','GF3326'],
+  ['SC324724','SC','GF3326'],
+  ['PC770125','PC','GF3426'],
+  ['PC771825','PC','GF3426'],
+  ['PC771925','PC','GF3426'],
+  ['PC772725','PC','GF3426'],
+  ['PC773025','PC','GF3426'],
+  ['PC773525','PC','GF3426'],
+  ['PC773625','PC','GF3426'],
+  ['PC773725','PC','GF3426'],
+  ['PC774325','PC','GF3426'],
+  ['PC774525','PC','GF3426'],
+  ['PC774625','PC','GF3426'],
+  ['PC774725','PC','GF3426'],
+  ['PC775225','PC','GF3426'],
+  ['PC775325','PC','GF3426'],
+  ['SC340824','SC','GF3426'],
+  ['SC341224','SC','GF3426'],
+  ['SC341324','SC','GF3426'],
+  ['SC341424','SC','GF3426'],
+  ['SC341624','SC','GF3426'],
+  ['SC341924','SC','GF3426'],
+  ['PC780425','PC','GF3526'],
+  ['PC780625','PC','GF3526'],
+  ['PC780825','PC','GF3526'],
+  ['PC780925','PC','GF3526'],
+  ['PC781025','PC','GF3526'],
+  ['PC782025','PC','GF3526'],
+  ['PC782125','PC','GF3526'],
+  ['PC782525','PC','GF3526'],
+  ['PC782625','PC','GF3526'],
+  ['PC782925','PC','GF3526'],
+  ['SC341724','SC','GF3526'],
+  ['SC342024','SC','GF3526'],
+  ['SC342124','SC','GF3526'],
+  ['SC342224','SC','GF3526'],
+  ['PC790125','PC','GF3626'],
+  ['PC790225','PC','GF3626'],
+  ['PC790325','PC','GF3626'],
+  ['PC790425','PC','GF3626'],
+  ['PC790825','PC','GF3626'],
+  ['PC791025','PC','GF3626'],
+  ['PC791125','PC','GF3626'],
+  ['PC791225','PC','GF3626'],
+  ['PC791425','PC','GF3626'],
+  ['PC791725','PC','GF3626'],
+  ['PC791825','PC','GF3626'],
+  ['SC070224','SC','GF3626'],
+  ['SC070324','SC','GF3626'],
+  ['SC070624','SC','GF3626'],
+  ['SC070724','SC','GF3626'],
+  ['SC070824','SC','GF3626'],
+  ['SC071224','SC','GF3626'],
+  ['SC071324','SC','GF3626'],
+  ['SC071624','SC','GF3626'],
+  ['SC071824','SC','GF3626'],
+  ['PC781625','PC','GF3726'],
+  ['PC781725','PC','GF3726'],
+  ['PC781825','PC','GF3726'],
+  ['PC782225','PC','GF3726'],
+  ['PC782325','PC','GF3726'],
+  ['PC782425','PC','GF3726'],
+  ['PC782725','PC','GF3726'],
+  ['PC783225','PC','GF3726'],
+  ['PC783325','PC','GF3726'],
+  ['PC783425','PC','GF3726'],
+  ['PC790525','PC','GF3726'],
+  ['PC790625','PC','GF3726'],
+  ['PC790725','PC','GF3726'],
+  ['PC790925','PC','GF3726'],
+  ['PC791325','PC','GF3726'],
+  ['PC791525','PC','GF3726'],
+  ['PC791625','PC','GF3726'],
+  ['PC791925','PC','GF3726'],
+  ['SC070124','SC','GF3726'],
+  ['SC070424','SC','GF3726'],
+  ['SC070524','SC','GF3726'],
+  ['SC070924','SC','GF3726'],
+  ['SC071024','SC','GF3726'],
+  ['SC071124','SC','GF3726'],
+  ['SC071424','SC','GF3726'],
+  ['SC071524','SC','GF3726'],
+  ['SC071724','SC','GF3726'],
+  ['SC071924','SC','GF3726'],
+  ['SC072024','SC','GF3726'],
+  ['SC072124','SC','GF3726'],
+  ['SC072224','SC','GF3726'],
+  ['SC072324','SC','GF3726'],
+  ['PC830225','PC','GF3826'],
+  ['PC830325','PC','GF3826'],
+  ['PC830425','PC','GF3826'],
+  ['PC830525','PC','GF3826'],
+  ['PC830625','PC','GF3826'],
+  ['PC830725','PC','GF3826'],
+  ['PC831025','PC','GF3826'],
+  ['PC831125','PC','GF3826'],
+  ['PC831525','PC','GF3826'],
+  ['SC350124','SC','GF3826'],
+  ['SC350224','SC','GF3826'],
+  ['SC350324','SC','GF3826'],
+  ['SC350424','SC','GF3826'],
+  ['SC350524','SC','GF3826'],
+  ['SC351024','SC','GF3826'],
+  ['PC830125','PC','GF3926'],
+  ['PC830825','PC','GF3926'],
+  ['PC830925','PC','GF3926'],
+  ['PC831225','PC','GF3926'],
+  ['PC831325','PC','GF3926'],
+  ['PC831425','PC','GF3926'],
+  ['PC831625','PC','GF3926'],
+  ['PC831725','PC','GF3926'],
+  ['PC831825','PC','GF3926'],
+  ['PC831925','PC','GF3926'],
+  ['PC832025','PC','GF3926'],
+  ['PC832125','PC','GF3926'],
+  ['SC350624','SC','GF3926'],
+  ['SC350724','SC','GF3926'],
+  ['SC350924','SC','GF3926'],
+  ['SC351124','SC','GF3926'],
+  ['SC351224','SC','GF3926'],
+  ['SC351624','SC','GF3926'],
+  ['SC351724','SC','GF3926'],
+  ['SC351924','SC','GF3926']
+];
+const BLOQUES_FORZA_ = BLOQUES_FORZA_RAW_.map(([bloque, tipo, grupo]) => ({ bloque, tipo, grupo }));
+const BLOQUE_FORZA_POR_CODIGO_ = Object.fromEntries(BLOQUES_FORZA_.map(b => [b.bloque, b]));
+const GRUPOS_FORZA_ = [...new Set(BLOQUES_FORZA_.map(b => b.grupo))].sort((a,b) => a.localeCompare(b,'es',{numeric:true}));
+
+// El código de Bloque codifica Tipo (2 letras) + Lote (2 dígitos) + Sub-bloque
+// (2 dígitos) + Año (2 dígitos) — ej. "PC461325" = PC, lote 46, bloque 13,
+// año 25. Esta lectura se confirmó contra las 285 filas que diste: el
+// prefijo de 2 letras siempre coincide con la columna "Desarrollo", y cada
+// código de bloque pertenece a un solo Grupo Forza. Si alguna vez esta
+// lectura del código deja de ser correcta (por ejemplo, un lote de 3
+// dígitos), avísame para ajustar este patrón.
+function parseBloqueForza_(codigo){
+  const m = /^([A-Z]{2})(\d{2})(\d{2})(\d{2})$/.exec(codigo || '');
+  if (!m) return null;
+  return { tipo:m[1], lote:m[2], sub:m[3], anio:m[4] };
+}
+const TIPO_COSECHA_LABEL_ = { PC:'Primera cosecha', SC:'Segunda cosecha' };
+function tipoCosechaLabel_(tipo){ return TIPO_COSECHA_LABEL_[tipo] || tipo || '—'; }
+// Para sesiones viejas (antes de este cambio) que no tengan el campo
+// tipoCosecha guardado, lo deducimos del propio código de bloque.
+function tipoCosechaDeDoc_(d){
+  if (!d) return null;
+  if (d.tipoCosecha) return d.tipoCosecha;
+  const enLista = BLOQUE_FORZA_POR_CODIGO_[d.bloque];
+  if (enLista) return enLista.tipo;
+  const p = parseBloqueForza_(d.bloque);
+  return p ? p.tipo : null;
+}
+
+// Llena los desplegables de Grupo y Bloque con la lista maestra de arriba.
+// El de Bloque se agrupa visualmente por Grupo Forza (<optgroup>) para que
+// sea fácil ubicar el bloque correcto, pero CUALQUIER bloque se puede elegir
+// sin importar qué grupo esté seleccionado arriba — es el aviso de abajo
+// (actualizarInfoBloqueForza_) el que detecta si no coinciden, en vez de
+// restringir la selección.
+function poblarSelectsForza_(){
+  const selGrupo = document.getElementById('inGrupo');
+  selGrupo.innerHTML = '<option value="">Selecciona…</option>'
+    + GRUPOS_FORZA_.map(g => `<option value="${g}">Grupo ${g}</option>`).join('');
+
+  const porGrupo = {};
+  BLOQUES_FORZA_.forEach(b => { (porGrupo[b.grupo] = porGrupo[b.grupo] || []).push(b); });
+  const selBloque = document.getElementById('inBloque');
+  selBloque.innerHTML = '<option value="">Selecciona…</option>'
+    + GRUPOS_FORZA_.map(g => {
+        const bloquesG = porGrupo[g].slice().sort((a,b) => a.bloque.localeCompare(b.bloque));
+        const opciones = bloquesG.map(b => `<option value="${b.bloque}">${b.bloque} · ${tipoCosechaLabel_(b.tipo)}</option>`).join('');
+        return `<optgroup label="Grupo ${g}">${opciones}</optgroup>`;
+      }).join('');
+}
+
+// Revisa, cada vez que cambia Grupo o Bloque en el formulario, si coinciden
+// entre sí, y muestra el lote/tipo de cosecha detectados a partir del
+// código de bloque elegido.
+function actualizarInfoBloqueForza_(){
+  const grupoSel = document.getElementById('inGrupo').value;
+  const bloqueSel = document.getElementById('inBloque').value;
+  const info = document.getElementById('bloqueInfo');
+  const warn = document.getElementById('bloqueGrupoWarn');
+  warn.textContent = '';
+  if (!bloqueSel) { info.textContent = ''; return; }
+  const datos = BLOQUE_FORZA_POR_CODIGO_[bloqueSel];
+  const parsed = parseBloqueForza_(bloqueSel);
+  const lote = parsed ? parsed.lote : '—';
+  const tipoCosecha = datos ? datos.tipo : (parsed ? parsed.tipo : null);
+  info.innerHTML = `Lote detectado: <b>${lote}</b> · ${tipoCosechaLabel_(tipoCosecha)}`;
+  if (grupoSel && datos && datos.grupo !== grupoSel) {
+    warn.textContent = `⚠ El bloque ${bloqueSel} no está en el Grupo ${grupoSel} — pertenece al Grupo ${datos.grupo}.`;
+  }
+}
+
 const FAMILIA_A = [
   ['baseCafeTolerable','Base Café Tolerable'],
   ['baseCafeNoTolerable','Base Café No Tolerable'],
@@ -1188,22 +1561,25 @@ function pintarRecientes(){
     const d = document.createElement('button');
     d.type = 'button'; d.className = 'recienteItem';
     const tipoTxt = r.tipo === 'exportacion' ? 'Exp.' : 'Nal.';
-    d.innerHTML = `<span class="label">${tipoTxt} · L. ${r.lote} · G. ${r.grupo} · B. ${r.bloque}</span><span class="sub">retomar →</span>`;
-    d.addEventListener('click', () => iniciarSesion(r.lote, r.grupo, r.bloque, r.muestreador||'', r.tipo));
+    const tc = tipoCosechaDeDoc_(r);
+    d.innerHTML = `<span class="label">${tipoTxt}${tc ? ' · ' + tc : ''} · L. ${r.lote} · G. ${r.grupo} · B. ${r.bloque}</span><span class="sub">retomar →</span>`;
+    // tipoCosecha puede faltar en recientes guardados ANTES de este cambio —
+    // tipoCosechaDeDoc_ ya lo deduce del código de bloque si hace falta.
+    d.addEventListener('click', () => iniciarSesion(r.lote, r.grupo, r.bloque, r.muestreador||'', r.tipo, tc));
     list.appendChild(d);
   });
 }
 
-async function iniciarSesion(lote,grupo,bloque,muestreador,tipo){
+async function iniciarSesion(lote,grupo,bloque,muestreador,tipo,tipoCosecha){
   const id = sesionId(lote,grupo,bloque);
-  sesionActual = { id, lote, grupo, bloque, muestreador, tipo };
-  saveReciente({ lote,grupo,bloque,muestreador,tipo });
+  sesionActual = { id, lote, grupo, bloque, muestreador, tipo, tipoCosecha };
+  saveReciente({ lote,grupo,bloque,muestreador,tipo,tipoCosecha });
 
   const ref = doc(db,'sesiones',id);
   const snap = await getDoc(ref).catch(() => null);
   if (!snap || !snap.exists()) {
     await setDoc(ref, {
-      lote, grupo, bloque, tipo, creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp(),
+      lote, grupo, bloque, tipo, tipoCosecha, creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp(),
       totalFrutas: 0, porCalibre:{}, porCategoria:{}, porColor:{}, porDefecto:{}, porCalibreDefecto:{}, porCategoriaDefecto:{}, porDia:{}
     }, { merge:true }).catch((e) => showToast('✗ ' + e.message));
   }
@@ -1212,6 +1588,7 @@ async function iniciarSesion(lote,grupo,bloque,muestreador,tipo){
   document.getElementById('chipLote').textContent = lote;
   document.getElementById('chipGrupo').textContent = grupo;
   document.getElementById('chipBloque').textContent = bloque;
+  document.getElementById('chipTipoCosecha').textContent = tipoCosechaLabel_(tipoCosecha);
   document.getElementById('sessionChip').classList.remove('hidden');
   document.getElementById('navTabs').classList.remove('hidden');
   document.getElementById('screenSesion').classList.add('hidden');
@@ -1239,10 +1616,16 @@ function resetFormularioSesion(){
   tipoElegido = null;
   pintarTipoSeleccion();
   document.getElementById('formSesion').reset();
+  document.getElementById('bloqueInfo').textContent = '';
+  document.getElementById('bloqueGrupoWarn').textContent = '';
 }
 document.querySelectorAll('#tipoRow .bigBtn').forEach(b => {
   b.addEventListener('click', () => { tipoElegido = b.dataset.tipo; pintarTipoSeleccion(); });
 });
+
+poblarSelectsForza_();
+document.getElementById('inGrupo').addEventListener('change', actualizarInfoBloqueForza_);
+document.getElementById('inBloque').addEventListener('change', actualizarInfoBloqueForza_);
 
 document.getElementById('formSesion').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1250,12 +1633,25 @@ document.getElementById('formSesion').addEventListener('submit', (e) => {
     document.getElementById('tipoWarn').textContent = 'Elige Exportación o Nacional antes de iniciar.';
     return;
   }
-  const lote = document.getElementById('inLote').value.trim();
-  const grupo = document.getElementById('inGrupo').value.trim();
-  const bloque = document.getElementById('inBloque').value.trim();
+  const grupo = document.getElementById('inGrupo').value;
+  const bloque = document.getElementById('inBloque').value;
   const muestreador = document.getElementById('inMuestreador').value.trim();
-  if (!lote || !grupo || !bloque) return;
-  iniciarSesion(lote,grupo,bloque,muestreador,tipoElegido);
+  if (!grupo || !bloque) return;
+
+  // El Lote y el Tipo de cosecha ya NO se escriben a mano: se detectan del
+  // código de Bloque elegido (ver parseBloqueForza_). Si el bloque elegido
+  // no pertenece al grupo elegido, se bloquea el inicio y se avisa cuál es
+  // su grupo real, en vez de dejar pasar una combinación inconsistente.
+  const datos = BLOQUE_FORZA_POR_CODIGO_[bloque];
+  if (datos && datos.grupo !== grupo) {
+    document.getElementById('bloqueGrupoWarn').textContent =
+      `⚠ El bloque ${bloque} no está en el Grupo ${grupo} — pertenece al Grupo ${datos.grupo}. Corrige antes de iniciar.`;
+    return;
+  }
+  const parsed = parseBloqueForza_(bloque);
+  const lote = parsed ? parsed.lote : '';
+  const tipoCosecha = datos ? datos.tipo : (parsed ? parsed.tipo : '');
+  iniciarSesion(lote,grupo,bloque,muestreador,tipoElegido,tipoCosecha);
 });
 
 document.getElementById('btnCambiarSesion').addEventListener('click', () => {
@@ -1263,6 +1659,8 @@ document.getElementById('btnCambiarSesion').addEventListener('click', () => {
   sesionActual = null;
   document.getElementById('sessionChip').classList.add('hidden');
   document.getElementById('formSesion').reset();
+  document.getElementById('bloqueInfo').textContent = '';
+  document.getElementById('bloqueGrupoWarn').textContent = '';
   mostrarPantallaSesion();
 });
 
@@ -1314,7 +1712,8 @@ function renderListaSesiones(){
     const row = document.createElement('button');
     row.type='button'; row.className = 'sesionRow' + (sesionSeleccionadaId === id ? ' active' : '');
     const tipoTag = d.tipo === 'exportacion' ? 'EXP' : 'NAL';
-    row.innerHTML = `<span>[${tipoTag}] Lote ${d.lote} · Grupo ${d.grupo} · Bloque ${d.bloque}</span><span class="n">${totalEnRango} 🍍</span>`;
+    const tc = tipoCosechaDeDoc_(d);
+    row.innerHTML = `<span>[${tipoTag}]${tc ? ' [' + tc + ']' : ''} Lote ${d.lote} · Grupo ${d.grupo} · Bloque ${d.bloque}</span><span class="n">${totalEnRango} 🍍</span>`;
     row.addEventListener('click', () => verResultados(id));
     cont.appendChild(row);
   });
@@ -2397,9 +2796,10 @@ function renderResultados(data){
   const tituloClasificacion = esExportacion ? 'Por calibre' : 'Por categoría';
   const tituloFiltro = esExportacion ? 'Todos los calibres' : 'Todas las categorías';
 
+  const tcResultados = tipoCosechaDeDoc_(data);
   cont.innerHTML = `
     <div class="panel">
-      <div class="panelTitle">Resumen — ${esExportacion ? 'Exportación' : 'Nacional'} · Lote ${data.lote} · Grupo ${data.grupo} · Bloque ${data.bloque}</div>
+      <div class="panelTitle">Resumen — ${esExportacion ? 'Exportación' : 'Nacional'} · Lote ${data.lote} · Grupo ${data.grupo} · Bloque ${data.bloque}${tcResultados ? ' · ' + tipoCosechaLabel_(tcResultados) : ''}</div>
       <div class="statTiles">
         <div class="statTile"><div class="v">${total}</div><div class="l">Piñas muestreadas</div></div>
         <div class="statTile"><div class="v">${pctSinDefecto}%</div><div class="l">Sin defecto</div></div>
