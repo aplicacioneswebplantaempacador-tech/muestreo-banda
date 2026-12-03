@@ -475,7 +475,7 @@
     <button id="btnSalir" type="button" class="hidden">Cerrar sesión</button>
     <button id="btnAbrirLogin" type="button">Iniciar sesión</button>
     <span id="sessionChip" class="hidden">
-      <span><b id="chipTipo"></b> · Lote <b id="chipLote"></b> · Grupo <b id="chipGrupo"></b> · Bloque <b id="chipBloque"></b> · <b id="chipTipoCosecha"></b></span>
+      <span><b id="chipTipo"></b> · Lote <b id="chipLote"></b> · Grupo <b id="chipGrupo"></b> · Bloque <b id="chipBloque"></b> · <b id="chipTipoCosecha"></b> · Dosis <b id="chipDosis"></b></span>
       <button id="btnCambiarSesion" type="button">Cambiar</button>
     </span>
     <nav id="navTabs" class="hidden">
@@ -499,8 +499,9 @@
       </div>
       <div class="fieldRow2">
         <div class="field"><label for="inGrupo">Grupo Forza</label><select id="inGrupo" required></select></div>
-        <div class="field"><label for="inBloque">Bloque</label><select id="inBloque" required></select></div>
+        <div class="field"><label for="inDosis">Dosis</label><input id="inDosis" type="number" step="any" min="0" inputmode="decimal" autocomplete="off" placeholder="Ej: 2.5" required></div>
       </div>
+      <div class="field"><label for="inBloque">Bloque</label><select id="inBloque" required></select></div>
       <div id="bloqueInfo" class="bloqueInfo"></div>
       <div id="bloqueGrupoWarn" class="bloqueGrupoWarn"></div>
       <div class="field"><label for="inMuestreador">Muestreador (opcional)</label><input id="inMuestreador" autocomplete="off" placeholder="Tu nombre"></div>
@@ -628,7 +629,7 @@ const db = getFirestore(fbApp);
 const auth = getAuth(fbApp);
 
 /* ---------------- Estado (declarado antes de usarse en los listeners de abajo) ---------------- */
-let sesionActual = null; // {id, lote, grupo, bloque, muestreador, tipo: 'exportacion'|'nacional'}
+let sesionActual = null; // {id, lote, grupo, bloque, muestreador, tipo: 'exportacion'|'nacional', dosis}
 let tipoElegido = null; // tipo elegido en la pantalla "Nueva sesión", antes de confirmar
 let sel = { calibre:null, categoria:null, color:null, defectos:new Set(), sinDefecto:false };
 let undoStack = [];
@@ -1189,47 +1190,60 @@ function actualizarInfoBloqueForza_(){
 }
 
 const FAMILIA_A = [
-  ['baseCafeTolerable','Base Café Tolerable'],
-  ['baseCafeNoTolerable','Base Café No Tolerable'],
-  ['cicatriz','Cicatriz'],
+  ['baseCafe','Base Café'],
   ['cochinillaExterna','Cochinilla Externa'],
-  ['conica','Cónica'],
   ['corchosis','Corchosis'],
   ['coronaGrande','Corona Grande'],
   ['coronaMaltratada','Corona Maltratada'],
   ['coronaPequena','Corona Pequeña'],
-  ['coronaQuemada','Corona Quemada'],
-  ['coronaTorcidaTolerable','Corona Torcida Tolerable'],
-  ['coronaTorcidaNoTolerable','Corona Torcida No Tolerable'],
-  ['coronasMultiples','Coronas Múltiples'],
-  ['cuelloTolerable','Cuello Tolerable'],
-  ['cuelloNoTolerable','Cuello No Tolerable'],
+  ['coronaTorcida','Corona Torcida'],
+  ['cuello','Cuello'],
   ['danoAnimales','Daño Animales'],
   ['danoInsectos','Daño Insectos'],
   ['frutaSucia','Fruta Sucia'],
 ].map(([key,label]) => ({key,label}));
 const FAMILIA_B = [
-  ['danoMecanico','Daño Mecánico'],
-  ['deforme','Deforme'],
   ['frutaConGolpe','Fruta con Golpe'],
   ['gomosis','Gomosis'],
   ['pedunculoViejo','Pedúnculo Viejo'],
   ['pedunculoHumedoAcuoso','Pedúnculo Húmedo Acuoso'],
-  ['quemaSolTolerable','Quema de Sol Tolerable'],
-  ['quemaSolNoTolerable','Quema de Sol No Tolerable'],
+  ['quemaSol','Quema de Sol'],
   ['sobremadura','Sobremadura'],
-  ['offColorTolerable','Off-Color Tolerable'],
-  ['offColorNoTolerable','Off-Color No Tolerable'],
+  ['offColor','Off-Color'],
   ['cochinillaInterna','Cochinilla Interna'],
   ['enfermedad','Enfermedad'],
-  ['golpeAguaLeve','Golpe de Agua Leve'],
-  ['golpeAguaSevero','Golpe de Agua Severo'],
+  ['golpeAgua','Golpe de Agua'],
   ['gomosisInterna','Gomosis Interna'],
   ['levadura','Levadura'],
 ].map(([key,label]) => ({key,label}));
 const TODOS_DEFECTOS = [...FAMILIA_A, ...FAMILIA_B];
 const DEFECTO_LABEL = Object.fromEntries(TODOS_DEFECTOS.map(d => [d.key, d.label]));
 DEFECTO_LABEL.bajoPeso = 'Bajo Peso'; // acceso rápido aparte de las familias — ver botón #btnBajoPeso
+// Defectos históricos: ya no se registran desde la banda (fusionados o reclasificados como
+// "Industria"), pero quedan aquí SOLO para que las sesiones antiguas que ya los tienen
+// guardados en Firestore sigan mostrando una etiqueta correcta en los informes y correos.
+// No agregan botones nuevos al formulario — ver renderDefFamilia / FAMILIA_A / FAMILIA_B arriba.
+const DEFECTO_LABEL_HISTORICO_ = {
+  baseCafeTolerable: 'Base Café Tolerable',
+  baseCafeNoTolerable: 'Base Café No Tolerable',
+  cicatriz: 'Cicatriz',
+  conica: 'Cónica',
+  coronaQuemada: 'Corona Quemada',
+  coronasMultiples: 'Coronas Múltiples',
+  coronaTorcidaTolerable: 'Corona Torcida Tolerable',
+  coronaTorcidaNoTolerable: 'Corona Torcida No Tolerable',
+  cuelloTolerable: 'Cuello Tolerable',
+  cuelloNoTolerable: 'Cuello No Tolerable',
+  danoMecanico: 'Daño Mecánico',
+  deforme: 'Deforme',
+  quemaSolTolerable: 'Quema de Sol Tolerable',
+  quemaSolNoTolerable: 'Quema de Sol No Tolerable',
+  offColorTolerable: 'Off-Color Tolerable',
+  offColorNoTolerable: 'Off-Color No Tolerable',
+  golpeAguaLeve: 'Golpe de Agua Leve',
+  golpeAguaSevero: 'Golpe de Agua Severo',
+};
+Object.assign(DEFECTO_LABEL, DEFECTO_LABEL_HISTORICO_);
 const CATEGORIA_LABEL = Object.fromEntries(CATEGORIAS.map(c => [c.key, c.label]));
 
 /* ---------------- Utilidades ---------------- */
@@ -1562,26 +1576,36 @@ function pintarRecientes(){
     d.type = 'button'; d.className = 'recienteItem';
     const tipoTxt = r.tipo === 'exportacion' ? 'Exp.' : 'Nal.';
     const tc = tipoCosechaDeDoc_(r);
-    d.innerHTML = `<span class="label">${tipoTxt}${tc ? ' · ' + tc : ''} · L. ${r.lote} · G. ${r.grupo} · B. ${r.bloque}</span><span class="sub">retomar →</span>`;
+    const dosisTxt = (r.dosis !== undefined && r.dosis !== null && r.dosis !== '') ? ' · D. ' + r.dosis : '';
+    d.innerHTML = `<span class="label">${tipoTxt}${tc ? ' · ' + tc : ''} · L. ${r.lote} · G. ${r.grupo} · B. ${r.bloque}${dosisTxt}</span><span class="sub">retomar →</span>`;
     // tipoCosecha puede faltar en recientes guardados ANTES de este cambio —
-    // tipoCosechaDeDoc_ ya lo deduce del código de bloque si hace falta.
-    d.addEventListener('click', () => iniciarSesion(r.lote, r.grupo, r.bloque, r.muestreador||'', r.tipo, tc));
+    // tipoCosechaDeDoc_ ya lo deduce del código de bloque si hace falta. dosis
+    // tampoco existía antes — puede venir undefined en recientes viejos.
+    d.addEventListener('click', () => iniciarSesion(r.lote, r.grupo, r.bloque, r.muestreador||'', r.tipo, tc, r.dosis));
     list.appendChild(d);
   });
 }
 
-async function iniciarSesion(lote,grupo,bloque,muestreador,tipo,tipoCosecha){
+async function iniciarSesion(lote,grupo,bloque,muestreador,tipo,tipoCosecha,dosis){
   const id = sesionId(lote,grupo,bloque);
-  sesionActual = { id, lote, grupo, bloque, muestreador, tipo, tipoCosecha };
-  saveReciente({ lote,grupo,bloque,muestreador,tipo,tipoCosecha });
+  // dosis puede venir undefined al retomar una sesión reciente guardada antes de
+  // este cambio — se deja null en vez de forzar un valor, y si el documento en
+  // Firestore ya tenía una dosis guardada, el merge:false de abajo no la toca.
+  const dosisNum = (dosis === undefined || dosis === null || dosis === '') ? null : Number(dosis);
+  sesionActual = { id, lote, grupo, bloque, muestreador, tipo, tipoCosecha, dosis: dosisNum };
+  saveReciente({ lote,grupo,bloque,muestreador,tipo,tipoCosecha,dosis:dosisNum });
 
   const ref = doc(db,'sesiones',id);
   const snap = await getDoc(ref).catch(() => null);
   if (!snap || !snap.exists()) {
     await setDoc(ref, {
-      lote, grupo, bloque, tipo, tipoCosecha, creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp(),
+      lote, grupo, bloque, tipo, tipoCosecha, dosis: dosisNum, creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp(),
       totalFrutas: 0, porCalibre:{}, porCategoria:{}, porColor:{}, porDefecto:{}, porCalibreDefecto:{}, porCategoriaDefecto:{}, porDia:{}
     }, { merge:true }).catch((e) => showToast('✗ ' + e.message));
+  } else if (dosisNum !== null && (snap.data().dosis === undefined || snap.data().dosis === null)) {
+    // Documento ya existía (p.ej. creado antes de este cambio) y no tenía dosis:
+    // se completa ahora sin pisar nada más de lo ya registrado.
+    await updateDoc(ref, { dosis: dosisNum }).catch(() => {});
   }
 
   document.getElementById('chipTipo').textContent = tipo === 'exportacion' ? 'Exportación' : 'Nacional';
@@ -1589,6 +1613,7 @@ async function iniciarSesion(lote,grupo,bloque,muestreador,tipo,tipoCosecha){
   document.getElementById('chipGrupo').textContent = grupo;
   document.getElementById('chipBloque').textContent = bloque;
   document.getElementById('chipTipoCosecha').textContent = tipoCosechaLabel_(tipoCosecha);
+  document.getElementById('chipDosis').textContent = (dosisNum !== null) ? dosisNum : (snap && snap.exists() && snap.data().dosis != null ? snap.data().dosis : '—');
   document.getElementById('sessionChip').classList.remove('hidden');
   document.getElementById('navTabs').classList.remove('hidden');
   document.getElementById('screenSesion').classList.add('hidden');
@@ -1635,8 +1660,14 @@ document.getElementById('formSesion').addEventListener('submit', (e) => {
   }
   const grupo = document.getElementById('inGrupo').value;
   const bloque = document.getElementById('inBloque').value;
+  const dosisStr = document.getElementById('inDosis').value.trim();
   const muestreador = document.getElementById('inMuestreador').value.trim();
   if (!grupo || !bloque) return;
+  if (dosisStr === '' || isNaN(Number(dosisStr))) {
+    document.getElementById('bloqueGrupoWarn').textContent = '⚠ Ingresa la dosis (en números) antes de iniciar.';
+    return;
+  }
+  const dosis = Number(dosisStr);
 
   // El Lote y el Tipo de cosecha ya NO se escriben a mano: se detectan del
   // código de Bloque elegido (ver parseBloqueForza_). Si el bloque elegido
@@ -1651,7 +1682,7 @@ document.getElementById('formSesion').addEventListener('submit', (e) => {
   const parsed = parseBloqueForza_(bloque);
   const lote = parsed ? parsed.lote : '';
   const tipoCosecha = datos ? datos.tipo : (parsed ? parsed.tipo : '');
-  iniciarSesion(lote,grupo,bloque,muestreador,tipoElegido,tipoCosecha);
+  iniciarSesion(lote,grupo,bloque,muestreador,tipoElegido,tipoCosecha,dosis);
 });
 
 document.getElementById('btnCambiarSesion').addEventListener('click', () => {
@@ -2212,6 +2243,9 @@ function prepararDatosInformeGerencial_(docsGrupo, grupo, desdeN, hastaN){
       diasBloque.sort((a,b) => a.fecha.localeCompare(b.fecha));
       bloques.push({
         lote: d.lote, bloque: d.bloque, tipo: d.tipo, total: totalBloque, dias: diasBloque,
+        // dosis puede faltar en sesiones registradas antes de este campo —
+        // queda null y se agrupa aparte en agruparPorDosis_, nunca se inventa.
+        dosis: (d.dosis !== undefined && d.dosis !== null && d.dosis !== '') ? d.dosis : null,
         porColor: porColorBloque, porCategoria: porCategoriaBloque, porCalibre: porCalibreBloque, porDefecto: porDefectoBloque,
       });
     }
@@ -2381,6 +2415,43 @@ function narrativaColor_(dias, ambito){
   return base + notaBajoPeso_(dias);
 }
 
+// Agrupa los bloques del informe por la dosis que se les aplicó, sumando
+// piñas y color (verde/pintona/madura) de todos los bloques que compartan la
+// misma dosis — así se puede comparar, dosis contra dosis, en cuál se
+// conserva más fruta pintona. Los bloques sin dosis registrada (sesiones de
+// antes de este campo) se agrupan aparte bajo dosis=null y nunca se mezclan
+// con los que sí la tienen.
+function agruparPorDosis_(bloques){
+  const grupos = {};
+  bloques.forEach(b => {
+    const tieneDosis = (b.dosis !== undefined && b.dosis !== null && b.dosis !== '');
+    const key = tieneDosis ? 'd:'+b.dosis : 'sin-dosis';
+    if (!grupos[key]) grupos[key] = { dosis: tieneDosis ? b.dosis : null, total:0, porColor:{}, bloquesSet:new Set() };
+    const g = grupos[key];
+    g.total += b.total;
+    g.bloquesSet.add(b.lote+'_'+b.bloque);
+    COLORES.forEach(c => { g.porColor[c.key] = (g.porColor[c.key]||0) + (b.porColor[c.key]||0); });
+  });
+  return Object.values(grupos).map(g => {
+    const sumaColor = COLORES.reduce((s,c)=>s+(g.porColor[c.key]||0),0);
+    const sinColor = Math.max(0, g.total - sumaColor);
+    return {
+      dosis: g.dosis,
+      bloques: g.bloquesSet.size,
+      total: g.total,
+      verde: g.porColor.verde||0, pintona: g.porColor.pintona||0, madura: g.porColor.madura||0, sinColor,
+      pctVerde: g.total ? Math.round((g.porColor.verde||0)/g.total*100) : 0,
+      pctPintona: g.total ? Math.round((g.porColor.pintona||0)/g.total*100) : 0,
+      pctMadura: g.total ? Math.round((g.porColor.madura||0)/g.total*100) : 0,
+      pctSinColor: g.total ? Math.round(sinColor/g.total*100) : 0,
+    };
+  }).sort((a,b) => {
+    if (a.dosis===null) return 1;
+    if (b.dosis===null) return -1;
+    return Number(a.dosis)-Number(b.dosis);
+  });
+}
+
 /* ---- Construcción de tablas y bloques reutilizables para el .docx ---- */
 function filaTablaInforme_(celdas, opts){
   opts = opts || {};
@@ -2494,6 +2565,52 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
     }),
     { alinearDerecha:true }
   ));
+
+  // ---- 3.5 Dosis aplicada y resultado de color ----
+  // Pedido explícito de Fredy: ver con qué dosis la fruta "se conserva más en
+  // pintona", para recomendar una sola dosis óptima a todo el Grupo Forza.
+  // Se compara el % de pintona logrado por cada dosis usada en este grupo y
+  // rango de fechas (agrupando todos los bloques que compartieron esa dosis),
+  // exigiendo un mínimo de piñas por dosis para no recomendar algo basado en
+  // una muestra chica — ese mínimo (UMBRAL_MUESTRA) se puede ajustar si hace
+  // falta.
+  const dosisGrupos = agruparPorDosis_(datos.bloques);
+  const dosisConDatos = dosisGrupos.filter(g => g.dosis !== null);
+  if (dosisGrupos.length) {
+    hijos.push(tituloInforme_('Dosis aplicada y resultado de color', docx.HeadingLevel.HEADING_1));
+    const UMBRAL_MUESTRA = 30;
+    const candidatas = dosisConDatos.filter(g => g.total >= UMBRAL_MUESTRA);
+    let textoDosis;
+    if (!dosisConDatos.length) {
+      textoDosis = `Ninguno de los bloques de este período tiene la dosis registrada (el campo de dosis es nuevo en la app), así que todavía no es posible comparar dosis entre sí para el Grupo ${datos.grupo}.`;
+    } else if (!candidatas.length) {
+      textoDosis = `Se registraron ${dosisConDatos.length} dosis distinta${dosisConDatos.length===1?'':'s'} en este período, pero ninguna alcanza todavía un volumen de muestreo suficiente (mínimo ${UMBRAL_MUESTRA} piñas) para sacar una conclusión confiable. A medida que se acumulen más datos, este informe podrá recomendar la mejor dosis para el grupo.`;
+    } else {
+      const mejor = [...candidatas].sort((a,b)=>b.pctPintona-a.pctPintona)[0];
+      textoDosis = `Con los datos acumulados en este período, la dosis ${mejor.dosis} es la que mejor resultado de pintona presenta en el Grupo ${datos.grupo}: ${mejor.pctPintona}% de la fruta resultó pintona, sobre ${mejor.total} piñas en ${mejor.bloques} bloque${mejor.bloques===1?'':'s'}. `;
+      if (candidatas.length > 1) {
+        const peor = [...candidatas].sort((a,b)=>a.pctPintona-b.pctPintona)[0];
+        if (peor.dosis !== mejor.dosis) {
+          textoDosis += `En contraste, la dosis ${peor.dosis} fue la de menor proporción de pintona entre las dosis con muestra suficiente (${peor.pctPintona}%). `;
+        }
+        textoDosis += `En total se compararon ${candidatas.length} dosis con muestra suficiente. `;
+      }
+      textoDosis += `Esta comparación se basa únicamente en los bloques del Grupo ${datos.grupo} muestreados en este rango de fechas; antes de fijarla como la dosis única para todo el grupo, conviene confirmar la tendencia con más ciclos de cosecha.`;
+    }
+    if (dosisGrupos.some(g => g.dosis === null) && dosisConDatos.length) {
+      textoDosis += ' Los bloques sin dosis registrada (de antes de activar este campo) se muestran aparte en la tabla y no entran en la comparación.';
+    }
+    hijos.push(parrafoTexto_(textoDosis));
+    hijos.push(tablaInforme_(
+      ['Dosis','Bloques','Piñas','Verde','Pintona','Madura','Bajo Peso (sin color)'],
+      dosisGrupos.map(g => [
+        g.dosis===null ? 'Sin dosis registrada' : String(g.dosis),
+        String(g.bloques), String(g.total),
+        `${g.verde} (${g.pctVerde}%)`, `${g.pintona} (${g.pctPintona}%)`, `${g.madura} (${g.pctMadura}%)`, `${g.sinColor} (${g.pctSinColor}%)`,
+      ]),
+      { alinearDerecha:true }
+    ));
+  }
 
   // ---- 4. Clasificación: categoría y/o calibre ----
   if (catOrdenadas.length) {
