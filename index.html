@@ -1388,15 +1388,20 @@ function renderSeleccion(){
   // Igual que calibre/categoría: Bajo Peso no necesita color — es rechazo
   // automático, no clasifica en nada.
   const faltaColor = !esBajoPeso && !sel.color;
-  const faltaDefecto = sel.defectos.size === 0 && !sel.sinDefecto;
+  // Industria ya implica, por sí sola, que la fruta tiene una condición que la
+  // saca de exportación/nacional normal — no se le exige además marcar un
+  // defecto puntual (muchos de los defectos que antes forzaban "Industria"
+  // ya ni siquiera tienen botón propio, se quitaron de la banda a propósito).
+  // Para cualquier otra categoría sigue siendo obligatorio "Sin defecto" o al
+  // menos un defecto marcado, como antes.
+  const esIndustria = !esExportacion && sel.categoria === 'industria';
+  const faltaDefecto = !esIndustria && sel.defectos.size === 0 && !sel.sinDefecto;
 
   let warn = '';
   if (!esBajoPeso && faltaColor) {
     warn = 'Elige un color: Verde, Pintona o Madura';
   } else if (!esBajoPeso && faltaDefecto) {
-    warn = (!esExportacion && sel.categoria === 'industria')
-      ? 'Industria requiere al menos un defecto'
-      : 'Marca "Sin defecto" o al menos un defecto';
+    warn = 'Marca "Sin defecto" o al menos un defecto';
   }
   warnEl.textContent = warn;
 
