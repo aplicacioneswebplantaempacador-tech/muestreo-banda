@@ -2705,7 +2705,7 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
   const hijos = [];
 
   // ---- Portada ----
-  hijos.push(new docx.Paragraph({ spacing:{ after:60 }, children:[ new docx.TextRun({ text:'🍍 Agrícola Guapa — Muestreo en Banda', bold:true, size:20, color:'000000' }) ] }));
+  hijos.push(new docx.Paragraph({ spacing:{ after:60 }, children:[ new docx.TextRun({ text:'Muestreo en Banda', bold:true, size:20, color:'000000' }) ] }));
   hijos.push(new docx.Paragraph({ spacing:{ after:60 }, children:[ new docx.TextRun({ text:`Informe ejecutivo — Grupo ${datos.grupo}`, bold:true, size:40 }) ] }));
   hijos.push(new docx.Paragraph({ spacing:{ after:260 }, children:[ new docx.TextRun({
     text:`Período muestreado: ${fechaLargaInforme_(fechaIni)} a ${fechaLargaInforme_(fechaFin)} (${datos.diasGlobal.length} día${datos.diasGlobal.length===1?'':'s'} de muestreo, ${datos.bloques.length} bloque${datos.bloques.length===1?'':'s'}/lote${datos.bloques.length===1?'':'s'})`,
