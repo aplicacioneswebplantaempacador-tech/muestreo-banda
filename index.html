@@ -2340,60 +2340,116 @@ function prepararDatosInformeGerencial_(docsGrupo, grupo, desdeN, hastaN){
   return { grupo, total, pctSinDefecto, diasGlobal, bloques, porCategoriaAg, porCalibreAg, porColorAg, porDefectoAg };
 }
 
-/* ---- Gráfica de línea (evolución día a día, 0-100%) dibujada en canvas ---- */
-function canvasLineasColor_(dias, opts){
+/* ---- Gráficas de barras apiladas con etiquetas de dato, estilo informe técnico
+ * de maduración (Verde/Pintona/Madura, y Bajo Peso cuando aplica) ----
+ * Reemplazan la curva de líneas anterior: Fredy pidió el mismo énfasis visual
+ * del informe de Ethrel que compartió (barras apiladas con % escrito adentro
+ * de cada tramo), tanto para ver la evolución día a día de un bloque o del
+ * grupo completo (barras verticales) como para comparar bloques o dosis entre
+ * sí de un vistazo (barras horizontales). */
+const COLOR_BAJO_PESO_INFORME_ = '#9aa0a6';
+function segmentosColorDia_(d){
+  const t = d.total||0;
+  const segs = COLORES.map(serie => ({ key:serie.key, label:serie.label, valor: d.porColor[serie.key]||0, color: resolverColorCanvas_(serie.color) }));
+  const sc = sinColorDia_(d);
+  if (sc) segs.push({ key:'bajoPeso', label:'Bajo Peso', valor: sc, color: COLOR_BAJO_PESO_INFORME_ });
+  return { total:t, segmentos:segs };
+}
+// Texto de la etiqueta dentro de cada tramo: blanco con buen contraste en
+// todos los tonos de la paleta (verde, dorado y naranja son suficientemente
+// saturados); en pintona (dorado claro) se usa un tono oscuro para legibilidad.
+function colorTextoSegmento_(key){
+  return key === 'pintona' ? '#4a3a00' : '#ffffff';
+}
+function canvasApiladasVert_(dias, opts){
   opts = opts || {};
-  const ESC = 2, W = opts.width || 620, H = opts.height || 260;
+  const ESC = 2, W = opts.width || 620, H = opts.height || 280;
   const canvas = document.createElement('canvas');
   canvas.width = W*ESC; canvas.height = H*ESC;
   const ctx = canvas.getContext('2d');
   ctx.scale(ESC, ESC);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,W,H);
 
-  const PAD_L=38, PAD_R=14, PAD_T=28, PAD_B=36;
+  const PAD_L=14, PAD_R=14, PAD_T=26, PAD_B=48;
   const plotW = W-PAD_L-PAD_R, plotH = H-PAD_T-PAD_B;
-  const n = dias.length;
-  const xPos = i => PAD_L + (n>1 ? (i/(n-1))*plotW : plotW/2);
+  const n = Math.max(1, dias.length);
+  const gap = 10;
+  const barW = Math.min(78, (plotW - gap*(n-1))/n);
+  const totalBarsW = barW*n + gap*(n-1);
+  const startX = PAD_L + (plotW-totalBarsW)/2;
 
-  ctx.strokeStyle = '#e3e1dc'; ctx.lineWidth = 1; ctx.font = '10.5px Arial'; ctx.fillStyle = '#8a8a86'; ctx.textAlign = 'right';
-  [0,25,50,75,100].forEach(v => {
-    const y = PAD_T + plotH - (v/100)*plotH;
-    ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(W-PAD_R, y); ctx.stroke();
-    ctx.fillText(v+'%', PAD_L-6, y+3);
-  });
-
-  ctx.textAlign = 'center'; ctx.fillStyle = '#8a8a86';
   dias.forEach((d,i) => {
-    if (n>9 && i%2===1 && i!==n-1) return;
-    ctx.fillText(fechaCortaInforme_(d.fecha), xPos(i), H-PAD_B+16);
-  });
-
-  COLORES.forEach(serie => {
-    const color = resolverColorCanvas_(serie.color);
-    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.beginPath();
-    dias.forEach((d,i) => {
-      const t = d.total||0;
-      const val = t ? ((d.porColor[serie.key]||0)/t)*100 : 0;
-      const x = xPos(i), y = PAD_T + plotH - (val/100)*plotH;
-      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    const { total:t, segmentos } = segmentosColorDia_(d);
+    const x = startX + i*(barW+gap);
+    let y = PAD_T + plotH;
+    segmentos.forEach(seg => {
+      const h = t ? (seg.valor/t)*plotH : 0;
+      if (h <= 0) return;
+      y -= h;
+      ctx.fillStyle = seg.color;
+      ctx.fillRect(x, y, barW, h);
+      if (h > 13) {
+        const pct = Math.round((seg.valor/t)*100);
+        ctx.fillStyle = colorTextoSegmento_(seg.key);
+        ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
+        ctx.fillText(`${pct}%`, x+barW/2, y+h/2+4);
+      }
     });
-    ctx.stroke();
-    dias.forEach((d,i) => {
-      const t = d.total||0;
-      const val = t ? ((d.porColor[serie.key]||0)/t)*100 : 0;
-      const x = xPos(i), y = PAD_T + plotH - (val/100)*plotH;
-      ctx.beginPath(); ctx.fillStyle = color; ctx.arc(x,y,3.2,0,Math.PI*2); ctx.fill();
-    });
+    ctx.fillStyle = '#222'; ctx.font = '10.5px Arial'; ctx.textAlign = 'center';
+    ctx.fillText(fechaCortaInforme_(d.fecha), x+barW/2, PAD_T+plotH+16);
+    ctx.fillStyle = '#8a8a86'; ctx.font = '9px Arial';
+    ctx.fillText(`${t} piñas`, x+barW/2, PAD_T+plotH+28);
   });
 
   let lx = PAD_L; const ly = 12;
   ctx.font = '11px Arial'; ctx.textAlign = 'left';
-  COLORES.forEach(serie => {
-    const color = resolverColorCanvas_(serie.color);
+  const leyenda = [...COLORES.map(c=>({label:c.label,color:c.color})), { label:'Bajo Peso', color: COLOR_BAJO_PESO_INFORME_ }];
+  leyenda.forEach(item => {
+    const color = resolverColorCanvas_(item.color);
     ctx.fillStyle = color; ctx.fillRect(lx, ly-8, 10, 10);
-    ctx.fillStyle = '#333'; ctx.fillText(serie.label, lx+14, ly+1);
-    lx += 14 + ctx.measureText(serie.label).width + 18;
+    ctx.fillStyle = '#333'; ctx.fillText(item.label, lx+14, ly+1);
+    lx += 14 + ctx.measureText(item.label).width + 18;
+  });
+
+  return { canvas, width: W, height: H };
+}
+// barras: [{ titulo, subtitulo, total, segmentos:[{key,valor,color}] }]
+function canvasApiladasHoriz_(barras, opts){
+  opts = opts || {};
+  const ESC = 2, W = opts.width || 620;
+  const ALTO_BARRA = 30, GAP_BARRA = 14;
+  const PAD_T = 10, PAD_B = 10;
+  const H = opts.height || (PAD_T+PAD_B + barras.length*(ALTO_BARRA+GAP_BARRA));
+  const canvas = document.createElement('canvas');
+  canvas.width = W*ESC; canvas.height = H*ESC;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ESC, ESC);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,W,H);
+
+  const ETIQ_W = opts.labelWidth || 190;
+  const PAD_R = 14;
+  const plotW = W - ETIQ_W - PAD_R;
+
+  barras.forEach((b,i) => {
+    const y = PAD_T + i*(ALTO_BARRA+GAP_BARRA);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#222'; ctx.font = 'bold 11.5px Arial';
+    ctx.fillText(b.titulo, 0, y+13, ETIQ_W-6);
+    if (b.subtitulo) { ctx.fillStyle = '#8a8a86'; ctx.font = '9px Arial'; ctx.fillText(b.subtitulo, 0, y+25, ETIQ_W-6); }
+    let x = ETIQ_W;
+    const t = b.total || 0;
+    b.segmentos.forEach(seg => {
+      const w = t ? (seg.valor/t)*plotW : 0;
+      if (w <= 0) return;
+      ctx.fillStyle = seg.color;
+      ctx.fillRect(x, y, w, ALTO_BARRA);
+      if (w > 22) {
+        const pct = Math.round((seg.valor/t)*100);
+        ctx.fillStyle = colorTextoSegmento_(seg.key);
+        ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
+        ctx.fillText(`${pct}%`, x+w/2, y+ALTO_BARRA/2+4);
+      }
+      x += w;
+    });
   });
 
   return { canvas, width: W, height: H };
@@ -2649,7 +2705,7 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
   const hijos = [];
 
   // ---- Portada ----
-  hijos.push(new docx.Paragraph({ spacing:{ after:60 }, children:[ new docx.TextRun({ text:'🍍 Agrícola Guapa — Muestreo en Banda', bold:true, size:20, color:'2a78d6' }) ] }));
+  hijos.push(new docx.Paragraph({ spacing:{ after:60 }, children:[ new docx.TextRun({ text:'🍍 Agrícola Guapa — Muestreo en Banda', bold:true, size:20, color:'000000' }) ] }));
   hijos.push(new docx.Paragraph({ spacing:{ after:60 }, children:[ new docx.TextRun({ text:`Informe ejecutivo — Grupo ${datos.grupo}`, bold:true, size:40 }) ] }));
   hijos.push(new docx.Paragraph({ spacing:{ after:260 }, children:[ new docx.TextRun({
     text:`Período muestreado: ${fechaLargaInforme_(fechaIni)} a ${fechaLargaInforme_(fechaFin)} (${datos.diasGlobal.length} día${datos.diasGlobal.length===1?'':'s'} de muestreo, ${datos.bloques.length} bloque${datos.bloques.length===1?'':'s'}/lote${datos.bloques.length===1?'':'s'})`,
@@ -2684,8 +2740,8 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
   // ---- 3. Evolución de color — grupo completo ----
   hijos.push(tituloInforme_('Evolución de color (madurez) — grupo completo', docx.HeadingLevel.HEADING_1));
   hijos.push(parrafoTexto_(narrativaColor_(datos.diasGlobal, 'el grupo completo')));
-  const grafLineasGrupo = canvasLineasColor_(datos.diasGlobal, { width:620, height:260 });
-  hijos.push(parrafoImagenInforme_(await canvasAPng_(grafLineasGrupo.canvas), grafLineasGrupo.width, grafLineasGrupo.height));
+  const grafApiladasGrupo = canvasApiladasVert_(datos.diasGlobal, { width:620, height:280 });
+  hijos.push(parrafoImagenInforme_(await canvasAPng_(grafApiladasGrupo.canvas), grafApiladasGrupo.width, grafApiladasGrupo.height));
   // La columna "Bajo Peso" se incluye para que Piñas = Verde + Pintona +
   // Madura + Bajo Peso SIEMPRE cuadre — sin ella, un día con mucho rechazo
   // (Bajo Peso no lleva color) parecía tener datos faltantes o en 0%.
@@ -2697,6 +2753,35 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
     }),
     { alinearDerecha:true }
   ));
+
+  // ---- 3.1 Color por bloque — vista comparativa ----
+  // Pedido explícito de Fredy, al estilo de la Figura 3 del informe de
+  // maduración que compartió: un bloque por fila, ordenados por % de
+  // pintona, para ver de un vistazo cuáles bloques van mejor o peor en color
+  // sin tener que leer el detalle uno por uno (eso sigue más abajo).
+  if (datos.bloques.length > 1) {
+    hijos.push(tituloInforme_('Color por bloque — vista comparativa', docx.HeadingLevel.HEADING_2));
+    hijos.push(parrafoTexto_('Cada bloque de este grupo y rango de fechas, ordenado de mayor a menor % de fruta pintona.'));
+    const bloquesOrdenadosPintona = [...datos.bloques].sort((a,b) => {
+      const pa = a.total ? (a.porColor.pintona||0)/a.total : 0;
+      const pb = b.total ? (b.porColor.pintona||0)/b.total : 0;
+      return pb - pa;
+    });
+    const barrasBloques = bloquesOrdenadosPintona.map(b => {
+      const fIni = b.dias[0].fecha, fFin = b.dias[b.dias.length-1].fecha;
+      const rango = fIni === fFin ? fechaCortaInforme_(fIni) : `${fechaCortaInforme_(fIni)}–${fechaCortaInforme_(fFin)}`;
+      const { segmentos } = segmentosColorDia_({ total: b.total, porColor: b.porColor });
+      return {
+        titulo: `${b.bloque} · Lote ${b.lote}`,
+        subtitulo: `${rango} · ${b.total} piñas`,
+        total: b.total,
+        segmentos,
+      };
+    });
+    const altoBarras = 40 + barrasBloques.length*44;
+    const grafBloques = canvasApiladasHoriz_(barrasBloques, { width:620, height:altoBarras, labelWidth:150 });
+    hijos.push(parrafoImagenInforme_(await canvasAPng_(grafBloques.canvas), grafBloques.width, grafBloques.height));
+  }
 
   // ---- 3.5 Dosis aplicada y resultado de color ----
   // Pedido explícito de Fredy: ver con qué dosis la fruta "se conserva más en
@@ -2733,6 +2818,22 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
       textoDosis += ' Los bloques sin dosis registrada (de antes de activar este campo) se muestran aparte en la tabla y no entran en la comparación.';
     }
     hijos.push(parrafoTexto_(textoDosis));
+    // Barras apiladas por dosis — misma idea de la Figura 2 del informe de
+    // maduración: una barra por dosis, para comparar de un vistazo.
+    const barrasDosis = dosisGrupos.map(g => ({
+      titulo: g.dosis===null ? 'Sin dosis' : `Dosis ${g.dosis} L`,
+      subtitulo: `${g.bloques} bloque${g.bloques===1?'':'s'} · ${g.total} piñas`,
+      total: g.total,
+      segmentos: [
+        { key:'verde', valor:g.verde, color: resolverColorCanvas_(COLORES.find(c=>c.key==='verde').color) },
+        { key:'pintona', valor:g.pintona, color: resolverColorCanvas_(COLORES.find(c=>c.key==='pintona').color) },
+        { key:'madura', valor:g.madura, color: resolverColorCanvas_(COLORES.find(c=>c.key==='madura').color) },
+        { key:'bajoPeso', valor:g.sinColor, color: COLOR_BAJO_PESO_INFORME_ },
+      ],
+    }));
+    const altoDosis = 40 + barrasDosis.length*44;
+    const grafDosis = canvasApiladasHoriz_(barrasDosis, { width:620, height:altoDosis, labelWidth:150 });
+    hijos.push(parrafoImagenInforme_(await canvasAPng_(grafDosis.canvas), grafDosis.width, grafDosis.height));
     hijos.push(tablaInforme_(
       ['Dosis','Bloques','Piñas','Verde','Pintona','Madura','Bajo Peso (sin color)'],
       dosisGrupos.map(g => [
@@ -2822,7 +2923,10 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
       hijos.push(parrafoTexto_(textoPases_(pasesBloque), { italica:true, size:19, color:'555555' }));
     }
     hijos.push(parrafoTexto_(`${b.total} piñas muestreadas entre el ${fechaLargaInforme_(fIni)} y el ${fechaLargaInforme_(fFin)}. ${narrativaColor_(b.dias, 'este bloque')}`));
-    const gl = canvasLineasColor_(b.dias, { width:500, height:220 });
+    // Barras apiladas por día de ESTE bloque — así se ve, de un vistazo, cómo
+    // evolucionó su color cuando se muestreó en varios días (pedido explícito
+    // de Fredy, al estilo de la Figura 1 del informe de maduración).
+    const gl = canvasApiladasVert_(b.dias, { width:500, height:240 });
     hijos.push(parrafoImagenInforme_(await canvasAPng_(gl.canvas), gl.width, gl.height));
     // Día a día de ESTE bloque — mismas columnas que la tabla del grupo
     // completo de arriba, para ver el número exacto de cada día (la curva ya
@@ -2867,6 +2971,16 @@ async function generarInformeGerencialWord_(grupoFiltro, desdeInput, hastaInput)
   // contenido.
   const { header: membreteHeader, footer: membreteFooter } = membreteHeaderFooter_();
   const documento = new docx.Document({
+    // Títulos en negro, no en el azul por defecto de Word — pedido explícito
+    // de Fredy, para que se vea igual que el informe técnico de maduración
+    // que compartió (ahí los títulos son negro y negrita, sin color).
+    styles: {
+      default: {
+        heading1: { run: { color:'000000', bold:true, size:26 }, paragraph: { spacing:{ before:280, after:140 } } },
+        heading2: { run: { color:'000000', bold:true, size:23 }, paragraph: { spacing:{ before:280, after:140 } } },
+        heading3: { run: { color:'000000', bold:true, size:21 }, paragraph: { spacing:{ before:280, after:140 } } },
+      },
+    },
     sections: [{
       properties: { page: { margin: { top:1417, bottom:1417, left:1701, right:1701, header:624, footer:400 } } },
       headers: { default: membreteHeader },
